@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>El Impostor Pro - Online</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap');
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #020617;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        .glass {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #4f46e5 0%, #9333ea 100%);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(124, 58, 237, 0.5);
+            filter: brightness(1.1);
+        }
+
+        .card-anim {
+            transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .animate-screen {
+            animation: slideUp 0.4s ease-out forwards;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="app"
+        class="w-full max-w-lg glass rounded-[2.5rem] p-6 sm:p-10 shadow-2xl relative border border-white/5 min-h-[650px] flex flex-col">
+
+        <!-- PANTALLA 0: LOGIN -->
+        <div id="screen-login" class="space-y-8 animate-screen flex-1 flex flex-col justify-center">
+            <div class="text-center">
+                <h1
+                    class="text-5xl font-extrabold tracking-tighter bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-400">
+                    IMPOSTOR
+                </h1>
+                <p class="text-slate-400 mt-2 font-medium">Online Multiplayer</p>
+            </div>
+
+            <div class="space-y-4">
+                <input type="text" id="username" placeholder="Tu Nombre"
+                    class="w-full bg-slate-900/80 border border-slate-700 rounded-2xl px-5 py-4 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all text-lg text-center font-bold">
+
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="createRoom()" class="btn-primary py-4 rounded-2xl font-bold text-lg shadow-xl">
+                        Crear Sala
+                    </button>
+                    <button onclick="showJoinInput()"
+                        class="bg-slate-800 hover:bg-slate-700 py-4 rounded-2xl font-bold text-lg text-slate-300">
+                        Unirse
+                    </button>
+                </div>
+
+                <div id="join-section" class="hidden space-y-2 pt-2">
+                    <input type="text" id="room-code-input" placeholder="CÓDIGO DE SALA"
+                        class="w-full bg-slate-900/80 border border-slate-700 rounded-2xl px-5 py-4 focus:outline-none focus:ring-2 focus:ring-purple-500 transition-all text-lg text-center font-black uppercase tracking-widest">
+                    <button onclick="joinRoom()"
+                        class="w-full bg-purple-600 hover:bg-purple-500 py-4 rounded-2xl font-bold text-lg shadow-xl text-white">
+                        ENTRAR
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANTALLA 1: LOBBY -->
+        <div id="screen-setup" class="hidden space-y-6 animate-screen flex-1 flex flex-col">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Sala</p>
+                    <h2 id="room-code-display" class="text-3xl font-black text-white tracking-wider">---</h2>
+                </div>
+                <div class="text-right">
+                    <p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Jugadores</p>
+                    <p id="player-count" class="text-xl font-bold text-blue-400">0/15</p>
+                </div>
+            </div>
+
+            <div id="player-list"
+                class="flex-1 bg-slate-900/30 rounded-3xl p-4 overflow-y-auto custom-scrollbar space-y-2 border border-white/5">
+                <!-- Players inserted here -->
+            </div>
+
+            <div id="host-controls" class="space-y-4 hidden">
+                <div class="space-y-2">
+                    <label
+                        class="block text-xs font-bold text-purple-300 uppercase tracking-widest px-1">Temática</label>
+                    <select id="category-select" onchange="updateCategory()"
+                        class="w-full bg-slate-900/80 border border-slate-700 rounded-2xl px-5 py-3.5 appearance-none focus:outline-none focus:ring-2 focus:ring-purple-500 text-slate-200 font-medium cursor-pointer shadow-inner">
+                        <option value="random_mode">🎲 MODO ALEATORIO</option>
+                        <option value="clash-royale">⚔️ Clash Royale</option>
+                        <option value="famosos">🌟 Estrellas y Famosos</option>
+                        <option value="deportes">⚽ Deportes</option>
+                        <option value="tendencias">🔥 Tendencias</option>
+                        <option value="comida">🍔 Comida</option>
+                        <option value="random">🎲 Objetos Random</option>
+                        <option value="videojuegos">🎮 Videojuegos</option>
+                        <option value="peliculas">🎬 Películas</option>
+                        <option value="cantantes">🎤 Cantantes</option>
+                        <option value="caricaturas">📺 Caricaturas</option>
+                        <option value="anime">🎎 Anime</option>
+                        <option value="pokemon">🐾 Pokémon</option>
+                        <option value="enfermedades">🧪 Enfermedades</option>
+                        <option value="medicamentos">💊 Medicamentos</option>
+                        <option value="organos">🫀 Órganos</option>
+                    </select>
+                </div>
+
+                <button onclick="startGame()" id="start-btn" disabled
+                    class="w-full btn-primary py-5 rounded-[2rem] font-bold text-xl shadow-xl disabled:opacity-20 transition-all">
+                    COMENZAR PARTIDA
+                </button>
+            </div>
+
+            <div id="wait-msg" class="text-center text-slate-500 text-sm font-medium animate-pulse">
+                Esperando al anfitrión...
+            </div>
+        </div>
+
+        <!-- PANTALLA 2: REVELACIÓN (Individual) -->
+        <div id="screen-reveal"
+            class="hidden flex-1 flex flex-col items-center justify-center text-center space-y-8 animate-screen">
+            <h2 class="text-2xl font-black text-white">TU ROL</h2>
+
+            <div id="role-card"
+                class="w-full flex-1 bg-slate-800/50 rounded-[2.5rem] border-4 border-slate-700 flex flex-col items-center justify-center p-8 shadow-2xl relative overflow-hidden card-anim">
+                <div id="role-content">
+                    <!-- Dynamic Content -->
+                </div>
+            </div>
+
+            <div id="host-reveal-controls" class="hidden w-full">
+                <button onclick="proceedToOrder()"
+                    class="w-full btn-primary py-5 rounded-[2rem] font-bold text-xl shadow-xl">
+                    CONTINUAR
+                </button>
+            </div>
+            <p id="wait-reveal-msg" class="text-slate-500 text-xs font-bold uppercase tracking-widest animate-pulse">
+                Esperando que todos vean su rol...
+            </p>
+        </div>
+
+        <!-- PANTALLA 3: ORDEN -->
+        <div id="screen-order" class="hidden flex-1 flex flex-col space-y-6 animate-screen">
+            <div class="text-center">
+                <h2 class="text-2xl font-black">Orden de Debate</h2>
+                <p class="text-slate-400 text-sm">Sigan este orden para hablar</p>
+            </div>
+
+            <div id="order-list"
+                class="space-y-2 bg-slate-900/50 p-4 rounded-[2rem] border border-white/5 flex-1 overflow-y-auto custom-scrollbar">
+            </div>
+
+            <div id="host-order-controls" class="hidden">
+                <button onclick="proceedToVoting()"
+                    class="w-full btn-primary py-5 rounded-[2rem] font-bold text-xl shadow-xl">
+                    ¡A VOTAR!
+                </button>
+            </div>
+            <p id="wait-order-msg"
+                class="text-center text-slate-500 text-xs font-bold uppercase tracking-widest animate-pulse">
+                Debatiendo...
+            </p>
+        </div>
+
+        <!-- PANTALLA 4: VOTACIÓN -->
+        <div id="screen-game" class="hidden flex-1 flex flex-col space-y-6 animate-screen">
+            <div class="text-center">
+                <h2 class="text-2xl font-black uppercase text-indigo-400">Votación</h2>
+                <p class="text-slate-500 text-xs">Elige al sospechoso</p>
+            </div>
+
+            <div id="voting-list" class="space-y-2 flex-1 overflow-y-auto custom-scrollbar"></div>
+
+            <div id="host-voting-controls" class="hidden flex flex-col gap-2">
+                <button onclick="finalizeVoting()"
+                    class="w-full bg-emerald-600 hover:bg-emerald-500 py-4 rounded-2xl font-bold text-lg shadow-lg">
+                    CERRAR VOTACIÓN
+                </button>
+                <button onclick="forceReveal()"
+                    class="w-full bg-slate-800 hover:bg-slate-700 py-3 rounded-2xl font-bold text-slate-400 text-xs">
+                    Revelar sin votación
+                </button>
+            </div>
+            <p id="wait-voting-msg"
+                class="text-center text-slate-500 text-xs font-bold uppercase tracking-widest animate-pulse">
+                Esperando resultados...
+            </p>
+        </div>
+
+        <!-- PANTALLA 5: RESULTADO -->
+        <div id="screen-result"
+            class="hidden flex-1 flex flex-col items-center justify-center text-center space-y-8 animate-screen">
+            <div id="win-status" class="space-y-2"></div>
+
+            <div id="impostor-reveal-box"
+                class="w-full bg-slate-950 p-8 rounded-[2.5rem] border-2 border-indigo-500/30 relative overflow-hidden">
+                <p class="text-[10px] font-bold text-slate-500 mb-2 uppercase tracking-widest">El impostor era</p>
+                <h2 id="final-impostor" class="text-4xl font-black text-rose-500 mb-4">---</h2>
+                <div class="h-px bg-white/5 w-full my-4"></div>
+                <p class="text-[10px] font-bold text-emerald-500 mb-1 uppercase tracking-widest">Palabra secreta</p>
+                <p id="final-word" class="text-2xl font-black text-white">---</p>
+            </div>
+
+            <div id="host-result-controls" class="hidden space-y-3 w-full">
+                <button onclick="restartGame(true)"
+                    class="w-full btn-primary py-5 rounded-[2rem] font-bold text-xl shadow-xl">
+                    JUGAR DE NUEVO
+                </button>
+                <button onclick="restartGame(false)"
+                    class="w-full bg-slate-800 hover:bg-slate-700 py-4 rounded-2xl font-bold text-slate-400">
+                    Ir al Lobby
+                </button>
+            </div>
+            <p id="wait-result-msg"
+                class="text-center text-slate-500 text-xs font-bold uppercase tracking-widest animate-pulse">
+                Esperando al anfitrión...
+            </p>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let myId = null;
+        let isHost = false;
+        let currentRoom = null;
+        let hasVoted = false;
+
+        const categoryNames = {
+            'clash-royale': "Clash Royale", 'famosos': "Famosos", 'deportes': "Deportes", 'tendencias': "Tendencias",
+            'comida': "Comida", 'random': "Objetos Random", 'videojuegos': "Videojuegos", 'peliculas': "Películas",
+            'cantantes': "Cantantes", 'caricaturas': "Caricaturas", 'anime': "Anime", 'pokemon': "Pokémon",
+            'enfermedades': "Enfermedades", 'medicamentos': "Medicamentos", 'organos': "Órganos", 'random_mode': "Aleatorio"
+        };
+
+        // --- NAVIGATION ---
+        function showScreen(id) {
+            document.querySelectorAll('#app > div').forEach(div => div.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function showJoinInput() {
+            document.getElementById('join-section').classList.remove('hidden');
+        }
+
+        // --- ACTIONS ---
+        function createRoom() {
+            const name = document.getElementById('username').value.trim();
+            if (!name) return alert("Escribe tu nombre");
+            socket.emit('create_room', { playerName: name });
+        }
+
+        function joinRoom() {
+            const name = document.getElementById('username').value.trim();
+            const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+            if (!name || !code) return alert("Nombre y Código requeridos");
+            socket.emit('join_room', { playerName: name, roomCode: code });
+        }
+
+        function updateCategory() {
+            if (!isHost) return;
+            const cat = document.getElementById('category-select').value;
+            socket.emit('update_category', { roomCode: currentRoom, category: cat });
+        }
+
+        function startGame() {
+            if (!isHost) return;
+            socket.emit('start_game', { roomCode: currentRoom });
+        }
+
+        function proceedToOrder() {
+            socket.emit('proceed_to_order', { roomCode: currentRoom });
+        }
+
+        function proceedToVoting() {
+            socket.emit('proceed_to_voting', { roomCode: currentRoom });
+        }
+
+        function voteFor(id) {
+            if (hasVoted) return;
+            hasVoted = true;
+            document.querySelectorAll('.vote-btn').forEach(b => b.disabled = true);
+            // Highlight selection
+            document.getElementById(`btn-vote-${id}`).classList.add('bg-blue-800', 'border-2', 'border-blue-400');
+            socket.emit('cast_vote', { roomCode: currentRoom, votedId: id });
+        }
+
+        function finalizeVoting() {
+            socket.emit('finalize_voting', { roomCode: currentRoom });
+        }
+
+        function forceReveal() {
+            socket.emit('force_reveal', { roomCode: currentRoom });
+        }
+
+        function restartGame(keep) {
+            socket.emit('restart_game', { roomCode: currentRoom, keepPlayers: keep });
+        }
+
+
+        // --- SOCKET EVENTS ---
+        socket.on('connect', () => { myId = socket.id; });
+
+        socket.on('room_created', (data) => {
+            enterLobby(data);
+        });
+
+        socket.on('joined_room', (data) => {
+            enterLobby(data);
+        });
+
+        socket.on('error', (msg) => alert(msg));
+
+        function enterLobby(data) {
+            currentRoom = data.roomCode;
+            isHost = data.isHost;
+            document.getElementById('room-code-display').innerText = currentRoom;
+
+            if (isHost) {
+                document.getElementById('host-controls').classList.remove('hidden');
+                document.getElementById('wait-msg').classList.add('hidden');
+                document.getElementById('category-select').disabled = false;
+            } else {
+                document.getElementById('host-controls').classList.add('hidden');
+                document.getElementById('wait-msg').classList.remove('hidden');
+                document.getElementById('category-select').disabled = true;
+                if (data.category) document.getElementById('category-select').value = data.category;
+            }
+
+            updatePlayerList(data.players);
+            showScreen('screen-setup');
+        }
+
+        socket.on('player_list_update', (players) => {
+            updatePlayerList(players);
+        });
+
+        function updatePlayerList(players) {
+            const list = document.getElementById('player-list');
+            document.getElementById('player-count').innerText = `${players.length}/15`;
+
+            list.innerHTML = players.map(p => `
+                <div class="flex items-center gap-3 bg-slate-800/50 p-3 rounded-2xl border border-white/5">
+                    <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-xs font-bold shadow-lg">
+                        ${p.name.charAt(0).toUpperCase()}
+                    </div>
+                    <span class="font-bold flex-1">${p.name} ${p.isHost ? '<i class="fas fa-crown text-yellow-400 text-xs ml-2"></i>' : ''}</span>
+                    ${p.id === myId ? '<span class="text-[10px] bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full">Tú</span>' : ''}
+                </div>
+            `).join('');
+
+            if (isHost) document.getElementById('start-btn').disabled = players.length < 3;
+        }
+
+        socket.on('category_updated', (cat) => {
+            document.getElementById('category-select').value = cat;
+        });
+
+        socket.on('game_started', ({ isImpostor, word, categoryName, impostorHint }) => {
+            showScreen('screen-reveal');
+            const card = document.getElementById('role-card');
+            const content = document.getElementById('role-content');
+
+            if (isImpostor) {
+                card.className = "w-full flex-1 bg-rose-950/20 rounded-[2.5rem] border-4 border-rose-500 flex flex-col items-center justify-center p-8 shadow-2xl relative overflow-hidden card-anim";
+                content.innerHTML = `
+                    <i class="fas fa-user-secret text-7xl text-rose-500 mb-4 animate-bounce"></i>
+                    <h3 class="text-rose-500 font-black text-5xl italic tracking-tighter uppercase leading-none mb-4">IMPOSTOR</h3>
+                    <p class="text-xs uppercase font-bold text-rose-400/50 tracking-widest">Categoría: ${categoryNames[categoryName] || categoryName}</p>
+                `;
+            } else {
+                card.className = "w-full flex-1 bg-emerald-950/20 rounded-[2.5rem] border-4 border-emerald-500 flex flex-col items-center justify-center p-8 shadow-2xl relative overflow-hidden card-anim";
+                content.innerHTML = `
+                    <p class="text-emerald-500 font-bold uppercase tracking-widest text-[10px] mb-2">Palabra Secreta</p>
+                    <h3 class="text-white font-black text-4xl sm:text-5xl break-words leading-tight uppercase tracking-tighter mb-4">${word}</h3>
+                    <p class="text-xs uppercase font-bold text-emerald-400/50 tracking-widest">Categoría: ${categoryNames[categoryName] || categoryName}</p>
+                `;
+            }
+
+            if (isHost) {
+                document.getElementById('host-reveal-controls').classList.remove('hidden');
+                document.getElementById('wait-reveal-msg').classList.add('hidden');
+            } else {
+                document.getElementById('host-reveal-controls').classList.add('hidden');
+                document.getElementById('wait-reveal-msg').classList.remove('hidden');
+            }
+        });
+
+        socket.on('show_order', ({ gameOrder }) => {
+            showScreen('screen-order');
+            const list = document.getElementById('order-list');
+            list.innerHTML = gameOrder.map((p, i) => `
+                <div class="flex items-center gap-4 bg-slate-800/50 p-4 rounded-2xl border border-white/5 animate-screen" style="animation-delay: ${i * 0.1}s">
+                    <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center font-bold text-xs text-white">${i + 1}</div>
+                    <span class="text-lg font-bold">${p.name}</span>
+                </div>
+            `).join('');
+
+            if (isHost) {
+                document.getElementById('host-order-controls').classList.remove('hidden');
+                document.getElementById('wait-order-msg').classList.add('hidden');
+            } else {
+                document.getElementById('host-order-controls').classList.add('hidden');
+                document.getElementById('wait-order-msg').classList.remove('hidden');
+            }
+        });
+
+        socket.on('show_voting', ({ players }) => {
+            showScreen('screen-game');
+            hasVoted = false;
+            const list = document.getElementById('voting-list');
+            list.innerHTML = players.map(p => `
+                <div class="flex items-center justify-between bg-slate-900/80 p-3 rounded-2xl border border-white/5">
+                    <span class="font-bold ml-2">${p.name}</span>
+                    <div class="flex items-center gap-2">
+                         <span id="votes-${p.id}" class="text-[10px] font-bold text-blue-400 uppercase hidden">0 Votos</span>
+                         <button id="btn-vote-${p.id}" onclick="voteFor('${p.id}')" class="vote-btn bg-blue-600 hover:bg-blue-500 w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold transition-all shadow-lg text-xs">
+                            VOTAR
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            if (isHost) {
+                document.getElementById('host-voting-controls').classList.remove('hidden');
+                document.getElementById('wait-voting-msg').classList.add('hidden');
+            } else {
+                document.getElementById('host-voting-controls').classList.add('hidden');
+                document.getElementById('wait-voting-msg').classList.remove('hidden');
+            }
+        });
+
+        socket.on('vote_update', (counts) => {
+            // Optional: Show live votes? Or keep hidden?
+            // Let's show them for now to make it exciting
+            for (const [pid, count] of Object.entries(counts)) {
+                const el = document.getElementById(`votes-${pid}`);
+                if (el) {
+                    el.innerText = `${count} Votos`;
+                    el.classList.remove('hidden');
+                }
+            }
+        });
+
+        socket.on('game_over', ({ success, votedPlayerName, impostorName, word }) => {
+            showScreen('screen-result');
+            const statusBox = document.getElementById('win-status');
+            const box = document.getElementById('impostor-reveal-box');
+
+            document.getElementById('final-impostor').innerText = impostorName;
+            document.getElementById('final-word').innerText = word;
+
+            box.classList.remove('border-emerald-500/50', 'border-rose-500/50', 'border-indigo-500/30');
+
+            if (success === true) {
+                statusBox.innerHTML = `
+                    <div class="inline-block p-4 bg-emerald-500/10 rounded-full mb-4">
+                        <i class="fas fa-check-circle text-5xl text-emerald-500"></i>
+                    </div>
+                    <h2 class="text-4xl font-black text-emerald-500 italic uppercase tracking-tighter">¡Atrapado!</h2>
+                    <p class="text-slate-400 mt-2 font-medium">Eliminaron correctamente a <span class="text-white font-bold">${votedPlayerName}</span>.</p>
+                `;
+                box.classList.add('border-emerald-500/50');
+                confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+            } else if (success === false) {
+                statusBox.innerHTML = `
+                    <div class="inline-block p-4 bg-rose-500/10 rounded-full mb-4">
+                        <i class="fas fa-times-circle text-5xl text-rose-500"></i>
+                    </div>
+                    <h2 class="text-4xl font-black text-rose-500 italic uppercase tracking-tighter">Victoria Impostora</h2>
+                    <p class="text-slate-400 mt-2 font-medium">Acusaron a <span class="text-white font-bold">${votedPlayerName}</span> y el impostor sigue libre.</p>
+                `;
+                box.classList.add('border-rose-500/50');
+            } else {
+                statusBox.innerHTML = `
+                    <h2 class="text-3xl font-black text-indigo-400 italic uppercase tracking-tighter">Verdad Revelada</h2>
+                    <p class="text-slate-400 mt-2 font-medium">El juego ha terminado.</p>
+                `;
+                box.classList.add('border-indigo-500/30');
+            }
+
+            if (isHost) {
+                document.getElementById('host-result-controls').classList.remove('hidden');
+                document.getElementById('wait-result-msg').classList.add('hidden');
+            } else {
+                document.getElementById('host-result-controls').classList.add('hidden');
+                document.getElementById('wait-result-msg').classList.remove('hidden');
+            }
+        });
+
+        socket.on('reset_lobby', (data) => {
+            enterLobby({ roomCode: currentRoom, isHost: isHost, players: data.players });
+        });
+
+        socket.on('you_are_host', () => {
+            isHost = true;
+            // Refresh current view logic if needed, but simplest is just reliable alerts or waiting for next screen update
+            // Ideally we re-render the lobby if we are in lobby
+            if (!document.getElementById('screen-setup').classList.contains('hidden')) {
+                document.getElementById('host-controls').classList.remove('hidden');
+                document.getElementById('wait-msg').classList.add('hidden');
+                document.getElementById('category-select').disabled = false;
+                // Re-evaluate start button
+                const count = document.getElementById('player-list').children.length;
+                document.getElementById('start-btn').disabled = count < 3;
+            }
+        });
+
+    </script>
+</body>
+
+</html>
